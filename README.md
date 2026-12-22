@@ -8,7 +8,7 @@ Market prices, alerts and backtests for your trading, from official exchange and
 
 ## 🙋 Need help with your trading project?
 
-### [👉 Click here](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help)
+### [👉 Click here](https://molted.studio/dreams/ai-agent-for-trading-projects?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help)
 
 [💬 Join the community on Telegram](https://t.me/tickwire_community)
 

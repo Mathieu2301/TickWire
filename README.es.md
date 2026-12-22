@@ -8,7 +8,7 @@
 
 ## 🙋 ¿Necesitas ayuda con tu proyecto de trading?
 
-### [👉 Haz clic aquí](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-es)
+### [👉 Haz clic aquí](https://molted.studio/dreams/ai-agent-for-trading-projects?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-es)
 
 [💬 Únete a la comunidad en Telegram](https://t.me/tickwire_community)
 

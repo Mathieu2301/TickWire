@@ -8,7 +8,7 @@ Cotações, alertas e backtests para o seu trading, a partir das APIs oficiais d
 
 ## 🙋 Precisa de ajuda com o seu projeto de trading?
 
-### [👉 Clique aqui](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-pt)
+### [👉 Clique aqui](https://molted.studio/dreams/ai-agent-for-trading-projects?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-pt)
 
 [💬 Entre na comunidade no Telegram](https://t.me/tickwire_community)
 
