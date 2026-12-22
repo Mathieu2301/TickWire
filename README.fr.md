@@ -6,9 +6,11 @@ Cours, alertes et backtests pour votre trading, depuis les API officielles des p
 
 🌐 [English](README.md) · Français · [Español](README.es.md) · [Português](README.pt.md)
 
-## 🟢 Envie d'un agent IA qui trade à votre façon ?
+## 🙋 Besoin d'aide pour votre projet de trading ?
 
-### 🚀 [Il apprend votre stratégie, surveille les marchés 24 h/24 et vous fait tenir vos règles](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-fr)
+### [👉 Cliquez ici](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-fr)
+
+[💬 Rejoindre la communauté sur Telegram](https://t.me/tickwire_community)
 
 ## ✨ Fonctionnalités
 

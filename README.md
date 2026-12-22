@@ -6,9 +6,11 @@ Market prices, alerts and backtests for your trading, from official exchange and
 
 🌐 English · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md)
 
-## 🟢 Want an AI agent that trades your way?
+## 🙋 Need help with your trading project?
 
-### 🚀 [It learns your strategy, watches the markets 24/7 and keeps you to your rules](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help)
+### [👉 Click here](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help)
+
+[💬 Join the community on Telegram](https://t.me/tickwire_community)
 
 ## ✨ Features
 

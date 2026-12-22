@@ -6,9 +6,11 @@
 
 🌐 [English](README.md) · [Français](README.fr.md) · Español · [Português](README.pt.md)
 
-## 🟢 ¿Quieres un agente de IA que opere a tu manera?
+## 🙋 ¿Necesitas ayuda con tu proyecto de trading?
 
-### 🚀 [Aprende tu estrategia, vigila los mercados 24/7 y te ayuda a respetar tus reglas](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-es)
+### [👉 Haz clic aquí](https://molted.studio/dreams/ai-agent-for-day-traders?utm_source=github&utm_medium=readme&utm_campaign=tickwire&utm_content=need-help-es)
+
+[💬 Únete a la comunidad en Telegram](https://t.me/tickwire_community)
 
 ## ✨ Funciones
 
