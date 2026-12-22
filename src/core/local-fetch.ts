@@ -20,6 +20,8 @@ export function loopbackFetch(): FetchLike {
     if (!isLoopback(url.hostname)) throw new InvalidArgumentError(`loopbackFetch only reaches this machine, not ${url.hostname}`);
     const { request } = await import('node:https');
     const headers = new Headers(init.headers);
+    // node:https sends no User-Agent, and IBKR answers 403 "Access Denied" to any request without one.
+    if (!headers.has('user-agent')) headers.set('user-agent', 'tickwire');
     const body = typeof init.body === 'string' ? init.body : undefined;
     if (body !== undefined) headers.set('content-length', String(Buffer.byteLength(body)));
     return new Promise<Response>((resolve, reject) => {

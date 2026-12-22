@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   AuthenticationError,
   createBroker,
@@ -59,6 +59,23 @@ describe('ibkr: helpers', () => {
 
   it('never skips certificate checks off this machine', async () => {
     await expect(loopbackFetch()('https://example.com/v1/api/tickle')).rejects.toThrow(InvalidArgumentError);
+  });
+
+  it('always sends a user-agent: IBKR refuses requests without one', async () => {
+    const sent: Record<string, string>[] = [];
+    vi.doMock('node:https', () => ({
+      request: (_url: URL, options: { headers: Record<string, string> }) => {
+        sent.push(options.headers);
+        throw new Error('stop here');
+      },
+    }));
+    try {
+      await expect(loopbackFetch()('https://localhost:5000/v1/api/tickle')).rejects.toThrow('stop here');
+      await expect(loopbackFetch()('https://localhost:5000/v1/api/tickle', { headers: { 'User-Agent': 'mine' } })).rejects.toThrow('stop here');
+    } finally {
+      vi.doUnmock('node:https');
+    }
+    expect(sent.map((h) => h['user-agent'])).toEqual(['tickwire', 'mine']);
   });
 
   it('formats history times and bar sizes', () => {
