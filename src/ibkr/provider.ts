@@ -1,3 +1,4 @@
+import { systemClock, type Clock } from '../core/clock.js';
 import { NotSupportedError, ProviderError } from '../core/errors.js';
 import type { InstrumentLike } from '../core/instrument.js';
 import type { CandleQuery, Provider, ProviderCapabilities, RequestOptions } from '../core/provider.js';
@@ -6,6 +7,7 @@ import { parseTimeframe, type Timeframe } from '../core/timeframe.js';
 import type { Candle, Instrument, Quote, Trade } from '../core/types.js';
 import { isRecord } from '../core/util.js';
 import { defineProvider, type SourceCandle, type SourceCandleQuery } from '../connect/define.js';
+import { nextPeriod } from '../series/time.js';
 import { IbkrGateway, type IbkrGatewayOptions } from './gateway.js';
 
 const ID = 'ibkr';
@@ -54,16 +56,22 @@ export function snapshotNumber(value: unknown): number | undefined {
   return Number.isFinite(n) ? n * scale : undefined;
 }
 
-/** A history bar. `t` is the bar's open time in ms (seconds are accepted too). */
-export function ibkrCandle(bar: unknown): SourceCandle | undefined {
+/** A history bar. `t` is the bar's open time in ms (seconds are accepted too); volumes are to be multiplied by the response's `volumeFactor`. */
+export function ibkrCandle(bar: unknown, volumeFactor = 1): SourceCandle | undefined {
   if (!isRecord(bar)) return undefined;
   const t = Number(bar.t);
   const fields = [bar.o, bar.h, bar.l, bar.c].map(Number);
   if (!Number.isFinite(t) || !fields.every(Number.isFinite)) return undefined;
   const [open, high, low, close] = fields as [number, number, number, number];
   const v = Number(bar.v);
-  return { time: t < 1e11 ? t * 1000 : t, open, high, low, close, volume: Number.isFinite(v) ? v : 0 };
+  return { time: t < 1e11 ? t * 1000 : t, open, high, low, close, volume: Number.isFinite(v) ? Number((v * volumeFactor).toFixed(8)) : 0 };
 }
+
+/** IBKR answers a window without any bar with this error, but also a contract it has no data for. */
+const isUnavailable = (error: unknown): boolean => error instanceof ProviderError && /chart data unavailable/i.test(error.message);
+
+/** Without a subscription IBKR data runs 10 to 15 minutes late, and the history response does not say so. */
+const MAX_DELAY_MS = 20 * 60_000;
 
 export interface IbkrProviderOptions extends IbkrGatewayOptions {
   /** A gateway shared with an `IbkrPaperBroker` (one session per username). */
@@ -89,7 +97,7 @@ export interface IbkrQuote extends Quote {
 
 /**
  * Interactive Brokers market data through the user's own Client Portal Gateway (`https://localhost:5000`):
- * stocks by ticker (`AAPL`), futures by root and expiry month (`ES@2026-12`, or `ES` for the nearest), anything
+ * stocks by ticker (`AAPL`), futures by root and expiry month (`ES@2026-12`), anything
  * else by conid (`native`). Needs the gateway running and logged in, and IBKR market data subscriptions for real
  * time (without them IBKR sends delayed data where it offers it). Live candles are polled from the history API.
  */
@@ -99,10 +107,12 @@ export class IbkrProvider implements Provider {
   readonly gateway: IbkrGateway;
   private readonly inner: Provider;
   private readonly outsideRth: boolean;
+  private readonly clock: Clock;
 
   constructor(options: IbkrProviderOptions = {}) {
     this.gateway = options.gateway ?? new IbkrGateway(options);
     this.outsideRth = options.outsideRth ?? true;
+    this.clock = options.clock ?? systemClock;
     this.inner = defineProvider({
       id: ID,
       timeframes: IBKR_TIMEFRAMES,
@@ -142,19 +152,35 @@ export class IbkrProvider implements Provider {
       slow: { key: 'history', everyMs: 1_250 },
     });
     if (!isRecord(body)) throw new ProviderError('ibkr: unexpected history payload', { provider: ID });
-    return (Array.isArray(body.data) ? body.data : []).map(ibkrCandle).filter((c): c is SourceCandle => c !== undefined);
+    const factor = Number(body.volumeFactor) > 0 ? Number(body.volumeFactor) : 1;
+    return (Array.isArray(body.data) ? body.data : []).map((bar) => ibkrCandle(bar, factor)).filter((c): c is SourceCandle => c !== undefined);
   }
 
   private async candles(inst: Instrument, timeframe: Timeframe, q: SourceCandleQuery): Promise<SourceCandle[]> {
     const spec = BARS[timeframe]!;
     const { conid } = await this.gateway.contract(inst);
-    return q.from !== undefined ? this.forward(conid, spec, q.from, q) : this.backward(conid, spec, q);
+    const out = q.from !== undefined ? await this.forward(conid, spec, q.from, q) : await this.backward(conid, spec, q);
+    // On delayed data the newest bar may still be filling after its period ended: closed once a newer bar exists or the delay has passed.
+    const newest = out.at(-1);
+    if (newest && nextPeriod(newest.time, timeframe) > this.clock.now() - MAX_DELAY_MS) newest.closed = false;
+    return out;
   }
 
   private async forward(conid: number, spec: (typeof BARS)[string], from: number, q: SourceCandleQuery): Promise<SourceCandle[]> {
     const out: SourceCandle[] = [];
     for (let start = from; start <= q.to && out.length < q.limit; ) {
-      const page = (await this.history(conid, spec.bar, spec.period, start, 1, q.signal)).filter((c) => c.time >= start && c.time <= q.to);
+      let page: SourceCandle[];
+      try {
+        page = (await this.history(conid, spec.bar, spec.period, start, 1, q.signal)).filter((c) => c.time >= start && c.time <= q.to);
+      } catch (error) {
+        if (!isUnavailable(error)) throw error;
+        // Nothing traded since `start`, a bar IBKR only gives backwards at the edge of its delay, or no data at all:
+        // the newest bars tell (this throws when there are none).
+        const tail = await this.backward(conid, spec, { ...q, limit: 1 });
+        if (tail.length > 0 && tail[0]!.time > start) throw error;
+        out.push(...tail.filter((c) => c.time >= start));
+        break;
+      }
       out.push(...page);
       const last = page.at(-1)?.time;
       start = last !== undefined ? last + 1 : start + spec.periodMs;
@@ -165,9 +191,16 @@ export class IbkrProvider implements Provider {
   private async backward(conid: number, spec: (typeof BARS)[string], q: SourceCandleQuery): Promise<SourceCandle[]> {
     const out: SourceCandle[] = [];
     let end = q.to;
+    let unavailable: unknown;
     // Markets close: allow a few empty windows (weekends, holidays) before giving up.
     for (let empty = 0, calls = 0; out.length < q.limit && empty < 3 && calls < 100; calls++) {
-      const page = (await this.history(conid, spec.bar, spec.period, end, -1, q.signal)).filter((c) => c.time <= end);
+      const page = (
+        await this.history(conid, spec.bar, spec.period, end, -1, q.signal).catch((error: unknown) => {
+          if (!isUnavailable(error)) throw error;
+          unavailable = error;
+          return [];
+        })
+      ).filter((c) => c.time <= end);
       if (page.length === 0) {
         empty++;
         end -= spec.periodMs;
@@ -177,6 +210,7 @@ export class IbkrProvider implements Provider {
       out.unshift(...page);
       end = Math.min(...page.map((c) => c.time)) - 1;
     }
+    if (out.length === 0 && unavailable !== undefined) throw unavailable;
     return out;
   }
 

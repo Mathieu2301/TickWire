@@ -68,6 +68,14 @@ function orderPrices(type: OrderType, price: number | undefined, aux: number | u
   return {};
 }
 
+/** `order_time` of the status endpoint, `YYMMDDhhmmss` in UTC. */
+function orderTime(value: unknown): number | undefined {
+  const m = /^(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/.exec(String(value ?? ''));
+  if (!m) return undefined;
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number];
+  return Date.UTC(2000 + y, mo - 1, d, h, mi, s);
+}
+
 /** An order row (`/iserver/account/orders` or `/iserver/account/order/status/{id}`) to an Order. */
 export function ibkrOrder(row: Record<string, unknown>, inst: Instrument): Order {
   const id = str(String(field(row, 'orderId', 'order_id') ?? ''));
@@ -76,7 +84,7 @@ export function ibkrOrder(row: Record<string, unknown>, inst: Instrument): Order
   const size = n(field(row, 'totalSize', 'total_size', 'size'));
   const type = ibkrOrderType(field(row, 'origOrderType', 'orderType', 'order_type'));
   const avg = n(field(row, 'avgPrice', 'average_price'));
-  const time = n(field(row, 'lastExecutionTime_r', 'order_time_r'));
+  const time = n(field(row, 'lastExecutionTime_r', 'order_time_r')) ?? orderTime(row.order_time);
   return compact({
     broker: ID,
     id,
@@ -170,7 +178,8 @@ export class IbkrPaperBroker implements Broker {
     return placeOnce(
       async () => {
         const id = await this.submit(account, body);
-        return (await this.getOrder({ id }).catch(() => undefined)) ?? this.placed(id, order);
+        const placed = (await this.getOrder({ id }).catch(() => undefined)) ?? this.placed(id, order);
+        return { ...placed, clientOrderId: order.clientOrderId }; // the status endpoint leaves it out
       },
       () => this.getOrder({ clientOrderId: order.clientOrderId }),
       isDuplicate,

@@ -141,6 +141,8 @@ export class IbkrGateway {
       const after = retryAfterMs(headers);
       return new RateLimitError('ibkr: rate limited by the gateway (IBKR puts the IP in a penalty box for 10-15 minutes)', { provider: ID, retryAfterMs: after ?? 60_000 });
     }
+    // A 500, but final (an empty window, or no data for this contract): without a status it is not retried.
+    if (text && /chart data unavailable/i.test(text)) return new ProviderError(`ibkr: ${text}`, { provider: ID });
     if (text) return new ProviderError(`ibkr: ${text}`, { provider: ID, status });
     return undefined;
   }
@@ -263,11 +265,12 @@ export class IbkrGateway {
       .filter(isRecord)
       .map((r) => ({ conid: toInt(r.conid), expiry: ibkrDate(r.expirationDate) }))
       .filter((r): r is { conid: number; expiry: string } => r.conid !== undefined && r.expiry !== undefined)
+      .filter((r) => r.expiry >= this.today())
       .sort((a, b) => a.expiry.localeCompare(b.expiry))
       .map((r) => ({ ...r, symbol: `${root.toUpperCase()}@${r.expiry.slice(0, 7)}` }));
   }
 
-  /** The contract an instrument stands for (cached): `AAPL`, `ES@2026-12`, `ES` (nearest), or any `native` conid. */
+  /** The contract an instrument stands for (cached): `AAPL`, `ES@2026-12`, `{ symbol: 'ES', assetClass: 'future' }` (nearest), or any `native` conid. */
   contract(input: InstrumentLike): Promise<IbkrContract> {
     const inst = toInstrument(input);
     const key = `${inst.assetClass}|${inst.symbol}|${inst.native ?? ''}`;

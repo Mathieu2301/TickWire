@@ -179,7 +179,7 @@ Interactive Brokers goes through IBKR's Client Portal Gateway, which you run and
 ```ts
 import { IbkrProvider } from 'tickwire';
 const ibkr = new IbkrProvider();
-const es = await ibkr.getCandles('ES@2026-12', '5m', { limit: 300 }); // ES alone = nearest contract
+const es = await ibkr.getCandles('ES@2026-12', '5m', { limit: 300 }); // always with the month: ES alone is a stock
 ```
 
 `tickwire ibkr status` checks the login, `tickwire ibkr futures NQ` lists the contracts. Setup, market data

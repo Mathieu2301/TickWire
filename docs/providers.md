@@ -100,7 +100,8 @@ Checked on 2026-12-04 against the [IBKR Web API documentation](https://www.inter
   certificate: TickWire accepts it for `localhost` and `127.x.x.x` only, and refuses a gateway on another host.
   `IBKR_GATEWAY_URL` changes the address (default `https://localhost:5000/v1/api`), `IBKR_ACCOUNT_ID` the account.
 - **Instruments:** stocks by ticker (`AAPL`, US listing preferred); futures by root and month of expiry
-  (`ES@2026-12`, `NQ@2027-03`, `GC@2027-02`), or `ES` alone for the nearest contract that has not expired.
+  (`ES@2026-12`, `NQ@2027-03`, `GC@2027-02`), or `instrument('ES', { assetClass: 'future' })` for the
+  nearest contract that has not expired. `ES` alone is a stock ticker (Eversource Energy).
   The month is the month the contract expires, which for ES, NQ and GC is also its contract month; for
   contracts that expire the month before (CL, for example) give the full date (`CL@2027-01-20`) or the conid.
   Anything else (forex, options, other venues) by conid: `instrument('EUR/USD', { assetClass: 'forex', native: '12087792' })`;

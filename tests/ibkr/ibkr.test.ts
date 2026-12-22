@@ -250,6 +250,62 @@ describe('ibkr: market data', () => {
     expect(urls[0]!.get('outsideRth')).toBe('false');
   });
 
+  describe('live gateway behaviour', () => {
+    const M5 = 300_000;
+    const HIST = '/iserver/marketdata/history';
+    const none = { match: HIST, status: 500, body: { error: 'Chart data unavailable' } };
+    const bar = (t: number, v = 100) => ({ o: 1, h: 2, l: 0.5, c: 1.5, v, t });
+    const setup = (...routes: Parameters<typeof mockFetch>[0]) => {
+      const m = mockFetch([...session(), ...ES, ...routes]);
+      return { m, p: new IbkrProvider({ fetch: m.fetch, clock: instantClock(NOW) }) };
+    };
+
+    it('ends a forward range when nothing traded after the last bar', async () => {
+      const t = NOW - 6 * M5;
+      const { m, p } = setup({ match: HIST, body: { data: [bar(t)] } }, none, { match: HIST, body: { data: [bar(t)] } });
+      expect((await p.getCandles('ES@2026-12', '5m', { from: t, to: NOW })).map((c) => c.time)).toEqual([t]);
+      expect(m.calls.filter((c) => c.url.includes(HIST)).map((c) => new URL(c.url).searchParams.get('direction'))).toEqual(['1', '1', '-1']);
+    });
+
+    it('returns nothing for a window newer than the last bar', async () => {
+      const { p } = setup(none, { match: HIST, body: { data: [bar(NOW - 6 * M5)] } });
+      expect(await p.getCandles('ES@2026-12', '5m', { from: NOW - 2 * M5, to: NOW })).toEqual([]);
+    });
+
+    it('takes the newest bars backwards when IBKR refuses them forwards', async () => {
+      const { p } = setup(none, { match: HIST, body: { data: [bar(NOW - 5 * M5), bar(NOW - 4 * M5), bar(NOW - 3 * M5)] } });
+      const got = await p.getCandles('ES@2026-12', '5m', { from: NOW - 4 * M5, to: NOW });
+      expect(got.map((c) => [c.time, c.closed])).toEqual([[NOW - 4 * M5, true], [NOW - 3 * M5, false]]);
+    });
+
+    it('keeps the error for a contract without data, and for bars that exist but are refused', async () => {
+      const dead = setup({ ...none, repeat: true });
+      await expect(dead.p.getCandles('ES@2026-12', '5m', { from: NOW - 2 * M5, to: NOW })).rejects.toThrow(/Chart data unavailable/);
+      await expect(dead.p.getCandles('ES@2026-12', '5m', { limit: 3 })).rejects.toThrow(/Chart data unavailable/);
+      const refused = setup(none, { match: HIST, body: { data: [bar(NOW - 6 * M5)] } });
+      await expect(refused.p.getCandles('ES@2026-12', '5m', { from: NOW - 10 * M5, to: NOW })).rejects.toThrow(/Chart data unavailable/);
+    });
+
+    it('scales volumes by volumeFactor', async () => {
+      const { p } = setup({ match: HIST, body: { volumeFactor: 40, data: [bar(NOW - 10 * M5, 5386.9)] } });
+      expect((await p.getCandles('ES@2026-12', '5m', { limit: 1 }))[0]?.volume).toBe(215_476);
+    });
+
+    it('does not call the newest bar closed while delayed data may still be filling it', async () => {
+      const bars = [bar(NOW - 5 * M5), bar(NOW - 4 * M5)];
+      const late = setup({ match: HIST, body: { data: bars } });
+      expect((await late.p.getCandles('ES@2026-12', '5m', { limit: 2 })).map((c) => c.closed)).toEqual([true, false]);
+      const old = setup({ match: HIST, body: { data: [bar(NOW - 6 * M5), bar(NOW - 5 * M5)] } });
+      expect((await old.p.getCandles('ES@2026-12', '5m', { limit: 2 })).map((c) => c.closed)).toEqual([true, true]);
+    });
+
+    it('hides expired futures', async () => {
+      const m = mockFetch([...session(), { match: '/trsrv/futures?symbols=ES', body: f('futures-es.json') }]);
+      const gateway = new IbkrGateway({ fetch: m.fetch, clock: instantClock(Date.UTC(2026, 11, 22)) });
+      expect((await gateway.futures('ES'))[0]?.symbol).toBe('ES@2027-03');
+    });
+  });
+
   it('asks the snapshot again after the pre-flight', async () => {
     const m = mockFetch([
       ...session(),
@@ -375,7 +431,8 @@ describe('ibkr-paper: broker', () => {
       { onReply: (m) => (replies.push(m), true) },
     );
     const o = await broker.placeOrder(broker.normalize({ instrument: 'AAPL', side: 'buy', size: 5, limitPrice: 150, timeInForce: 'gtc', clientOrderId: 'tw-aapl-1' }));
-    expect(o).toMatchObject({ id: '1234567890', status: 'open', limitPrice: 150, instrument: { symbol: 'AAPL' } });
+    expect(o).toMatchObject({ id: '1234567890', clientOrderId: 'tw-aapl-1', status: 'open', limitPrice: 150, instrument: { symbol: 'AAPL' } });
+    expect(ibkrOrder({ order_id: 1, order_time: '261222155252' }, instrument('AAPL')).createdAt).toBe(Date.UTC(2026, 11, 22, 15, 52, 52));
     expect(replies[0]![0]).toMatch(/Percentage constraint/);
     const post = calls.find((c) => c.url.endsWith('/iserver/account/DU1234567/orders'))!;
     expect(JSON.parse(post.body!)).toEqual({ orders: [{ acctId: 'DU1234567', conid: 265598, orderType: 'LMT', side: 'BUY', quantity: 5, tif: 'GTC', cOID: 'tw-aapl-1', price: 150 }] });

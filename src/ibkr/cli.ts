@@ -8,7 +8,7 @@ export const IBKR_HELP = `Interactive Brokers (through your own Client Portal Ga
   tickwire ibkr status                  is the gateway logged in, which accounts, paper or not
   tickwire ibkr search <symbol|name>    contracts and their conids (--type FUT|STK|CASH)
   tickwire ibkr futures <root>          live contracts of a future, nearest first (ES, NQ, GC)
-  tickwire ibkr contract <instrument>   the contract tickwire picks for AAPL, ES@2026-12, ES
+  tickwire ibkr contract <instrument>   the contract tickwire picks for AAPL, ES@2026-12
   tickwire ibkr keepalive               keep the session open (tickles every minute; run it in the background)
 Market data: provider ibkr (candles, quote). Paper orders: broker ibkr-paper. $IBKR_GATEWAY_URL, $IBKR_ACCOUNT_ID.`;
 

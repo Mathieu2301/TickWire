@@ -8,7 +8,7 @@ import { createProvider } from './providers/create.js';
 import { checkCandles } from './series/check.js';
 import { loadCandles } from './series/load.js';
 import { defaultCacheDir, FileStore } from './series/store.js';
-import { periodFloor } from './series/time.js';
+import { periodFloor, resolveTime } from './series/time.js';
 import { readFile } from 'node:fs/promises';
 import { fillsFromCsv, fillsToCsv } from './history/csv.js';
 import type { Fill } from './history/fill.js';
@@ -114,7 +114,10 @@ async function candles(pos: string[], values: Record<string, unknown>): Promise<
     ...(values.forming ? { forming: true } : {}),
     ...(s ? { store: s } : {}),
   });
-  return limit === undefined ? list : list.slice(-limit);
+  if (limit === undefined || values.since !== undefined || list.length >= limit) return limit === undefined ? list : list.slice(-limit);
+  // Closed markets and delayed data leave holes in the clock range: ask for the latest candles themselves.
+  const latest = await provider.getCandles(instrument(symbol), timeframe, { limit: limit + 2, ...(values.to !== undefined ? { to: resolveTime(values.to as string) } : {}) });
+  return latest.filter((c) => c.closed || values.forming).slice(-limit);
 }
 
 type Values = Record<string, unknown>;

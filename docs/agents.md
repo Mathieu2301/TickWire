@@ -188,8 +188,8 @@ const q = await ibkr.getQuote('GC@2027-02');        // q.availability: 'realtime
 
 - `AuthenticationError` means nobody is logged in to the gateway (or the nightly reset happened): ask the user to
   log in, then retry. A network error saying nothing is listening means the gateway is not started.
-- Futures are `ROOT@YYYY-MM`, the month the contract expires (right for ES, NQ, GC). `ES` alone is the nearest
-  contract, which changes at each roll: write the month in anything you store. Other instruments need their
+- Futures are `ROOT@YYYY-MM`, the month the contract expires (right for ES, NQ, GC). `ES` alone is a
+  stock ticker (Eversource Energy), so always write the month. Other instruments need their
   conid as `native` (`tickwire ibkr search <name>`).
 - Without market data subscriptions, quotes and candles may be delayed (US futures: 10 minutes). Check
   `availability` before treating a price as live, and tell the user.
