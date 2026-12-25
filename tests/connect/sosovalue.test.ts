@@ -62,10 +62,14 @@ describe('SoSoValue daily candle plugin', () => {
   it('rejects malformed pages and stalled cursors, and never echoes an HTTP error body', async () => {
     const get = () => createProvider('sosovalue').getCandles('AAPL', '1d', { to: '2026-06-05' });
     request.mockResolvedValueOnce(page([], '2026-06-05')).mockResolvedValueOnce(page([bar('2026-02-30')]))
+      .mockResolvedValueOnce(page([], '2026-02-30'))
+      .mockResolvedValueOnce(Response.json({ code: 0, data: { candles: [], has_more: true } }))
       .mockResolvedValueOnce(page([{ ...bar('2026-06-05'), volume: null }]))
       .mockResolvedValueOnce(new Response('test-only', { status: 403 }));
     await expect(get()).rejects.toThrow('Invalid date cursor');
     await expect(get()).rejects.toThrow('Invalid trade_date');
+    await expect(get()).rejects.toThrow('Invalid date cursor');
+    await expect(get()).rejects.toThrow('Missing date cursor');
     await expect(get()).rejects.toThrow('Invalid candle value');
     await expect(get()).rejects.toThrow(/^sosovalue: HTTP 403$/);
   });

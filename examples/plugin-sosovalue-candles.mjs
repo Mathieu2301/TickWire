@@ -17,6 +17,40 @@ function decimal(value) {
   return Number(value);
 }
 
+async function fetchPage(url, key, signal) {
+  const response = await fetch(url.href, { headers: { 'x-soso-api-key': key }, redirect: 'error', signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { code, data, pagination } = await response.json();
+  if (code !== 0 || !Array.isArray(data?.candles)) throw new Error('Invalid candle response');
+  const next = pagination?.next_cursor;
+  if (!next && data.has_more) throw new Error('Missing date cursor');
+  return { rows: data.candles, next };
+}
+
+function addFinalBars(candles, rows) {
+  for (const row of rows) {
+    if (row.provisional) continue;
+    const time = Date.parse(row.trade_date);
+    if (!Number.isFinite(time) || date(time) !== row.trade_date) throw new Error('Invalid trade_date');
+    candles.set(time, {
+      time, open: decimal(row.open), high: decimal(row.high), low: decimal(row.low),
+      close: decimal(row.close), volume: decimal(row.volume), closed: true,
+    });
+  }
+}
+
+function advance(params, next, to) {
+  // v3 computes the next inclusive boundary. Keep it intact, even across non-trading days.
+  const side = params.get('order') === 'desc' ? 'to' : 'from';
+  const previous = Date.parse(params.get(side));
+  const cursor = Date.parse(next);
+  if (!Number.isFinite(cursor) || date(cursor) !== next) throw new Error('Invalid date cursor');
+  if (side === 'to' ? cursor >= previous : cursor <= previous) throw new Error('Invalid date cursor');
+  if (cursor > to) return false;
+  params.set(side, next);
+  return true;
+}
+
 export default {
   id: 'sosovalue',
   timeframes: ['1d'],
@@ -44,29 +78,9 @@ export default {
     while (candles.size < limit) {
       signal?.throwIfAborted();
       params.set('limit', String(Math.min(2000, limit - candles.size)));
-      const response = await fetch(url.href, { headers: { 'x-soso-api-key': key }, redirect: 'error', signal });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { code, data, pagination } = await response.json();
-      if (code !== 0 || !Array.isArray(data?.candles)) throw new Error('Invalid candle response');
-      for (const row of data.candles) {
-        if (row.provisional) continue;
-        const time = Date.parse(row.trade_date);
-        if (!Number.isFinite(time) || date(time) !== row.trade_date) throw new Error('Invalid trade_date');
-        candles.set(time, {
-          time, open: decimal(row.open), high: decimal(row.high), low: decimal(row.low),
-          close: decimal(row.close), volume: decimal(row.volume), closed: true,
-        });
-      }
-      if (candles.size >= limit || data.has_more === false) break;
-      // v3 computes the next inclusive boundary. Keep it intact, even across non-trading days.
-      const next = pagination?.next_cursor;
-      if (!next && !data.has_more) break;
-      const side = from === undefined ? 'to' : 'from';
-      const previous = Date.parse(params.get(side));
-      const cursor = Date.parse(next);
-      if (!Number.isFinite(cursor) || (side === 'to' ? cursor >= previous : cursor <= previous)) throw new Error('Invalid date cursor');
-      if (cursor > to) break;
-      params.set(side, next);
+      const { rows, next } = await fetchPage(url, key, signal);
+      addFinalBars(candles, rows);
+      if (candles.size >= limit || !next || !advance(params, next, to)) break;
     }
     return [...candles.values()];
   },
