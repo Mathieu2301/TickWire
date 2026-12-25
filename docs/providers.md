@@ -197,6 +197,18 @@ for having the right to use that source, under its own terms.
   keeps the contract: ascending, aligned, consistent candles; `from`, `to` and `limit` honoured; stable history;
   timeframes and quotes as declared. Run it before trusting a new source.
 
+For a REST example, set `SOSO_API_KEY` to your own key and load the
+[SoSoValue plugin](../examples/plugin-sosovalue-candles.mjs) from the repository root.
+
+```sh
+tickwire candles sosovalue AAPL 1d --since 1y --plugin examples/plugin-sosovalue-candles.mjs
+```
+
+It requests [unadjusted US stock candles](https://sosovalue.com/developer/docs/reference/v3-candles)
+with official closes and skips provisional bars. Times label trading dates at midnight UTC.
+This example supports history only. Follow the [API terms](https://sosovalue.com/developer/legal/terms)
+on attribution and redistribution.
+
 ### Several sources
 
 - **`combineProviders({ providers, route })`**: one provider in front of several. `route` picks the source(s)
