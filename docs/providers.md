@@ -197,6 +197,39 @@ for having the right to use that source, under its own terms.
   keeps the contract: ascending, aligned, consistent candles; `from`, `to` and `limit` honoured; stable history;
   timeframes and quotes as declared. Run it before trusting a new source.
 
+### Optional Kraken and Coinbase plugin using Siebly SDKs
+
+[`examples/plugin-siebly-kraken-coinbase.mts`](../examples/plugin-siebly-kraken-coinbase.mts) adds the read-only
+providers `kraken-siebly` and `coinbase-siebly` for public candles and quotes, without an API key. Install the two
+SDKs in your project (or in your TickWire checkout):
+
+```sh
+npm i @siebly/kraken-api@^1.3.1 coinbase-api@^1.6.0
+```
+
+From a checkout, `npm run build` produces the plugin, which runs on Node 20 and later:
+
+```sh
+node dist/cli.js candles kraken-siebly BTC/USD 1h --limit 5 --plugin dist/examples/plugin-siebly-kraken-coinbase.mjs
+node dist/cli.js quote coinbase-siebly BTC/USD --plugin dist/examples/plugin-siebly-kraken-coinbase.mjs
+```
+
+When TickWire is installed as a dependency, use `node_modules/tickwire/dist/examples/plugin-siebly-kraken-coinbase.mjs`.
+In code, import the same file by its relative path (shown here from the root of a checkout):
+
+```ts
+import { createProvider } from 'tickwire';
+import { registerSieblyProviders } from './dist/examples/plugin-siebly-kraken-coinbase.mjs';
+
+registerSieblyProviders();
+const quote = await createProvider('coinbase-siebly').getQuote('BTC/USD');
+```
+
+`registerSieblyProviders()` calls `registerProvider` for each source; `loadPlugin()` also registers the default export.
+The built-in `kraken` and `coinbase` providers remain unchanged. The plugin uses the same candle and quote formats,
+Kraken's limit of 720 recent candles, and Coinbase pages of up to 300 candles. Its live candles are polled, whereas
+the built-in providers use WebSockets. The [Kraken](#kraken) and [Coinbase](#coinbase-exchange) market data terms apply.
+
 ### Several sources
 
 - **`combineProviders({ providers, route })`**: one provider in front of several. `route` picks the source(s)

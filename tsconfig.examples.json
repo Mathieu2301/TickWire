@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "examples",
+    "outDir": "dist/examples",
+    "sourceMap": false,
+    "declaration": true
+  },
+  "include": ["examples/plugin-siebly-kraken-coinbase.mts"]
+}
