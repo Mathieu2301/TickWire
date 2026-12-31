@@ -160,7 +160,7 @@ console.table(groupBy(rich, 'context.entry.hour'));
 
 On Binance, trades made with Convert come from `importFills('binance-convert')` (same key); OANDA fills from `importFills('oanda')` (live) or `'oanda-practice'`. CSV exports work too: `fillsFromCsv(text)`. The recipe in [agents.md](agents.md#learn-a-traders-strategy) goes further.
 
-More in [`examples/`](../examples).
+More in [`examples/`](../examples), including an [optional Kraken and Coinbase plugin using Siebly SDKs](providers.md#optional-kraken-and-coinbase-plugin-using-siebly-sdks).
 
 ## Providers
 
