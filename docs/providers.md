@@ -197,6 +197,22 @@ for having the right to use that source, under its own terms.
   keeps the contract: ascending, aligned, consistent candles; `from`, `to` and `limit` honoured; stable history;
   timeframes and quotes as declared. Run it before trusting a new source.
 
+### Example with a rolling window
+
+The [Hyperliquid plugin](../examples/plugin-hyperliquid-candles.mjs) reads [BTC/USD](https://www.bitpont.com/perps/hyperliquid/btc/)
+and [ETH/USD](https://www.bitpont.com/perps/hyperliquid/eth/) perpetual candles through Bitpont's public chart API.
+It loads only when you pass the file. No account, key or new package is needed.
+
+```sh
+tickwire check-provider bitpont-hl-perp ETH/USD 1h --plugin ./examples/plugin-hyperliquid-candles.mjs
+tickwire candles bitpont-hl-perp BTC/USD 1h --limit 24 --plugin ./examples/plugin-hyperliquid-candles.mjs
+```
+
+Choose `5m`, `15m`, `1h`, `4h` or `1d`. The plugin keeps up to 300 recent candles including the forming period.
+Older requests can return fewer rows. It converts opening times from seconds to milliseconds and checks closure
+at the source observation time. For a live feed it polls once a minute. It provides no quotes, trades or orders.
+Keep perpetuals separate from spot prices when comparing sources. See [Bitpont's request limits](https://www.bitpont.com/developers/free-access/).
+
 ### Several sources
 
 - **`combineProviders({ providers, route })`**: one provider in front of several. `route` picks the source(s)
