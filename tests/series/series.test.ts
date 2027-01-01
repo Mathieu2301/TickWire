@@ -1,11 +1,12 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ago,
   checkCandles,
   cleanCandles,
+  defineProvider,
   FileStore,
   liveCandles,
   loadCandles,
@@ -227,6 +228,63 @@ describe('liveCandles', () => {
     expect(stream.closed).toBe(true);
   });
 
+  it('rejects on a history failure rather than reporting completion', async () => {
+    const clock = clockAt(T0 + 2 * H);
+    const provider = new FakeProvider([], clock.now);
+    vi.spyOn(provider, 'getCandles').mockRejectedValue(new Error('history unavailable'));
+    const stream = liveCandles({ provider, instrument: 'X/Y', timeframe: '1h', history: 3, clock });
+    await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow('history unavailable');
+    expect(stream.closed).toBe(true);
+    expect(provider.feeds[0]!.closed).toBe(true);
+  });
+
+  it('rejects when an attempted gap fill fails', async () => {
+    const clock = clockAt(T0 + H + 60_000);
+    const provider = new FakeProvider([candle(T0)], clock.now);
+    const stream = liveCandles({ provider, instrument: 'X/Y', timeframe: '1h', history: 3, clock });
+    const it = stream[Symbol.asyncIterator]();
+    expect((await it.next()).value?.time).toBe(T0);
+    vi.spyOn(provider, 'getCandles').mockRejectedValue(new Error('gap unavailable'));
+    provider.feeds[0]!.push(candle(T0 + 2 * H));
+    await expect(it.next()).rejects.toThrow('gap unavailable');
+    expect(provider.feeds[0]!.closed).toBe(true);
+  });
+
+  it('does not turn a rejected live iterator into normal completion', async () => {
+    const clock = clockAt(T0 + H);
+    const close = vi.fn();
+    const provider = defineProvider({
+      id: 'failing-source', timeframes: ['1h'], clock,
+      getCandles: async () => [candle(T0)],
+      streamCandles: () => ({
+        close, closed: false,
+        [Symbol.asyncIterator]: () => ({ next: async () => { throw new Error('stream failed'); } }),
+      }),
+    });
+    const stream = liveCandles({ provider, instrument: 'X/Y', timeframe: '1h', history: 3, clock });
+    const it = stream[Symbol.asyncIterator]();
+    expect((await it.next()).value?.time).toBe(T0);
+    await expect(it.next()).rejects.toThrow('stream failed');
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('treats a history rejection caused by caller cancellation as normal completion', async () => {
+    const clock = clockAt(T0 + H);
+    const ac = new AbortController();
+    const provider = new FakeProvider([], clock.now);
+    vi.spyOn(provider, 'getCandles').mockImplementation(async (_i, _tf, q) => {
+      await new Promise<void>((_resolve, reject) => {
+        q?.signal?.addEventListener('abort', () => reject(q.signal!.reason), { once: true });
+      });
+      return [];
+    });
+    const stream = liveCandles({ provider, instrument: 'X/Y', timeframe: '1h', history: 3, clock, signal: ac.signal });
+    const pending = stream[Symbol.asyncIterator]().next();
+    ac.abort();
+    expect((await pending).done).toBe(true);
+    expect(provider.feeds[0]!.closed).toBe(true);
+  });
+
   it('stops on abort', async () => {
     const clock = clockAt(T0 + 2 * H);
     const provider = new FakeProvider([candle(T0), candle(T0 + H)], clock.now);
@@ -303,6 +361,27 @@ describe('watch', () => {
     f.push(candle(T0 + 2 * H, 101));
     expect((await take(w2, 1))[0]!.candle.close).toBe(101);
     expect(errors).toHaveLength(1);
+  });
+
+  it('surfaces a failing instrument and retires the other feed', async () => {
+    const clock = clockAt(T0 + H + 60_000);
+    const provider = new FakeProvider([candle(T0)], clock.now);
+    const getCandles = provider.getCandles.bind(provider);
+    vi.spyOn(provider, 'getCandles').mockImplementation(async (i, tf, q) => {
+      if (provider.nativeSymbol(i) === 'AAA/USD') throw new Error('one instrument unavailable');
+      return getCandles(i, tf, q);
+    });
+    const w = watch({ provider, instruments: ['AAA/USD', 'BBB/USD'], timeframe: '1h', clock, when: () => false });
+    const it = w[Symbol.asyncIterator]();
+    // Bound the old behavior without depending on a test timeout.
+    const result = await Promise.race([
+      it.next().then(() => 'completed', (error: Error) => error.message),
+      flush().then(() => 'still waiting'),
+    ]);
+    const allClosed = provider.feeds.every((f) => f.closed);
+    w.close();
+    expect(result).toBe('one instrument unavailable');
+    expect(allClosed).toBe(true);
   });
 
   it('validates its options', () => {
