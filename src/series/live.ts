@@ -119,8 +119,11 @@ export function liveCandles(options: LiveCandlesOptions): TickStream<Candle> {
           if (r.done) close();
           return r;
         } catch (error) {
+          // close() aborts the controller itself; only an already-cancelled feed
+          // can convert the pending rejection into normal iterator completion.
+          const wasCancelled = signal.aborted && finished;
           close();
-          if (signal.aborted && finished) return { value: undefined, done: true };
+          if (wasCancelled) return { value: undefined, done: true };
           throw error;
         }
       },
